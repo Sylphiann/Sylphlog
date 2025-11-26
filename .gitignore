@@ -1,0 +1,4 @@
+.env
+utils/
+sqlite3.db
+server.log
