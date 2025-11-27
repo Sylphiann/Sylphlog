@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/Sylphiann/Sylphlog/internal/router"
+
 	"github.com/joho/godotenv"
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -30,8 +32,8 @@ func dbInit(dbFile string) error {
 	return nil
 }
 
-func logInit() (*os.File, error) {
-	logFile, err := os.OpenFile("server.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+func logInit(logPath string) (*os.File, error) {
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open log file: %w", err)
 	}
@@ -43,18 +45,24 @@ func logInit() (*os.File, error) {
 }
 
 func main() {
-	logFile, err := logInit()
+	if err := godotenv.Load("./.env"); err != nil {
+		err = fmt.Errorf("critical: Failed to load .env file: %v", err)
+		panic(err)
+	}
+
+	logPath := os.Getenv("LOG_PATH")
+	if logPath == "" {
+		logPath = "server.log"
+	}
+
+	logFile, err := logInit(logPath)
 	if err != nil {
-		log.Fatalf("Critical error during log setup: %v", err)
+		err = fmt.Errorf("critical: Error during log setup: %v", err)
+		panic(err)
 	}
 	defer logFile.Close()
 
-	err = godotenv.Load("./.env")
-	if err != nil {
-		log.Fatalf("Failed to load .env file: %v", err)
-	}
-
-	dbFile := os.Getenv("DB_FILE_NAME")
+	dbFile := os.Getenv("DB_PATH")
 	if dbFile == "" {
 		dbFile = "sqlite3.db"
 	}
@@ -64,10 +72,10 @@ func main() {
 	}
 	defer db.Close()
 
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, "Welcome to my blog!")
-	})
-	http.ListenAndServe("localhost:8080", nil)
-
-	log.Println("Services initialized. Starting server...")
+	r := router.NewRouter()
+	log.Println("Server starting on :8080...")
+	if err := http.ListenAndServe("localhost:8080", r); err != nil {
+		log.Fatalf("Server failed to start: %v", err)
+	}
+	log.Println("Server is running")
 }
